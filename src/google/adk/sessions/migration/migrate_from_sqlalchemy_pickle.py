@@ -38,6 +38,35 @@ from sqlalchemy.orm import sessionmaker
 logger = logging.getLogger("google_adk." + __name__)
 
 
+
+import io
+
+class RestrictedUnpickler(pickle.Unpickler):
+  def find_class(self, module, name):
+    allowed_modules = {
+        "google.adk.events.event_actions": {"EventActions", "EventCompaction"},
+        "google.adk.events.ui_widget": {"UiWidget"},
+        "google.adk.auth.auth_tool": {"AuthConfig"},
+        "google.adk.tools.tool_confirmation": {"ToolConfirmation"},
+        "google.genai.types": {
+            "Content", "Part", "FunctionCall", "FunctionResponse", "Blob",
+            "FileData"
+        },
+        "pydantic.main": {"BaseModel"},
+        "pydantic_core._pydantic_core": {"PydanticUndefinedType"},
+        "datetime": {"datetime", "timezone", "timedelta"},
+        "builtins": {
+            "set", "dict", "list", "tuple", "str", "int", "float", "bool",
+            "bytes", "NoneType", "frozenset"
+        },
+        "copy_reg": {"_reconstructor"},
+        "__builtin__": {"object", "dict", "list", "set", "tuple", "frozenset"},
+        "typing": {"UnionType", "GenericAlias", "_GenericAlias"},
+    }
+    if module in allowed_modules and name in allowed_modules[module]:
+      return super().find_class(module, name)
+    raise pickle.UnpicklingError(f"Global '{module}.{name}' is forbidden")
+
 def _to_datetime_obj(val: Any) -> datetime | Any:
   """Converts string to datetime if needed."""
   if isinstance(val, str):
@@ -59,7 +88,7 @@ def _row_to_event(row: dict) -> Event:
   if actions_val is not None:
     try:
       if isinstance(actions_val, bytes):
-        actions = pickle.loads(actions_val)
+        actions = RestrictedUnpickler(io.BytesIO(actions_val)).load()
       else:  # for spanner - it might return object directly
         actions = actions_val
     except Exception as e:
