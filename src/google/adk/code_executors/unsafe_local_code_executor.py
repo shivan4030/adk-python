@@ -14,14 +14,11 @@
 
 from __future__ import annotations
 
-from contextlib import redirect_stdout
-import io
 import logging
-import multiprocessing
-import queue
-import re
-import traceback
-from typing import Any
+import os
+import subprocess
+import sys
+import tempfile
 
 from pydantic import Field
 from typing_extensions import override
@@ -32,26 +29,6 @@ from .code_execution_utils import CodeExecutionInput
 from .code_execution_utils import CodeExecutionResult
 
 logger = logging.getLogger('google_adk.' + __name__)
-
-
-def _execute_in_process(
-    code: str, globals_: dict[str, Any], result_queue: multiprocessing.Queue
-) -> None:
-  """Executes code in a separate process and puts result in queue."""
-  stdout = io.StringIO()
-  error = None
-  try:
-    with redirect_stdout(stdout):
-      exec(code, globals_, globals_)
-  except BaseException:
-    error = traceback.format_exc()
-  result_queue.put((stdout.getvalue(), error))
-
-
-def _prepare_globals(code: str, globals_: dict[str, Any]) -> None:
-  """Prepare globals for code execution, injecting __name__ if needed."""
-  if re.search(r"if\s+__name__\s*==\s*['\"]__main__['\"]", code):
-    globals_['__name__'] = '__main__'
 
 
 class UnsafeLocalCodeExecutor(BaseCodeExecutor):
@@ -81,34 +58,31 @@ class UnsafeLocalCodeExecutor(BaseCodeExecutor):
       code_execution_input: CodeExecutionInput,
   ) -> CodeExecutionResult:
     logger.debug('Executing code:\n```\n%s\n```', code_execution_input.code)
-    # Execute the code.
-    globals_ = {}
-    _prepare_globals(code_execution_input.code, globals_)
 
-    ctx = multiprocessing.get_context('spawn')
-    result_queue = ctx.Queue()
-    process = ctx.Process(
-        target=_execute_in_process,
-        args=(code_execution_input.code, globals_, result_queue),
-        daemon=True,
-    )
-    process.start()
+    with tempfile.TemporaryDirectory() as temp_dir:
+      code_path = os.path.join(temp_dir, 'main.py')
+      with open(code_path, 'w', encoding='utf-8') as f:
+        f.write(code_execution_input.code)
 
-    output = ''
-    error = ''
-    try:
-      output, err = result_queue.get(timeout=self.timeout_seconds)
-      process.join()
-      if err:
-        error = err
-    except queue.Empty:
-      process.terminate()
-      process.join()
-      error = f'Code execution timed out after {self.timeout_seconds} seconds.'
+      output = ''
+      error = ''
+      try:
+        result = subprocess.run(
+            [sys.executable, code_path],
+            capture_output=True,
+            text=True,
+            timeout=self.timeout_seconds,
+            cwd=temp_dir,
+        )
+        output = result.stdout
+        if result.returncode != 0:
+          error = result.stderr
+      except subprocess.TimeoutExpired as e:
+        output = e.stdout if e.stdout else ''
+        error = f'Code execution timed out after {self.timeout_seconds} seconds.'
+      except Exception as e:
+        error = str(e)
 
-    # Collect the final result.
-    result_queue.close()
-    result_queue.join_thread()
     return CodeExecutionResult(
         stdout=output,
         stderr=error,
