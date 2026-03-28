@@ -374,7 +374,7 @@ class McpTool(BaseAuthenticatedTool):
     resolved_callback = self._resolve_progress_callback(tool_context)
 
     response = await session.call_tool(
-        self._mcp_tool.name,
+        name=self._mcp_tool.name,
         arguments=args,
         progress_callback=resolved_callback,
         meta=meta_trace_context,

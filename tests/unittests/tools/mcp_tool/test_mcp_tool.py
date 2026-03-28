@@ -228,9 +228,8 @@ class TestMCPTool:
     self.mock_session_manager.create_session.assert_called_once_with(
         headers=None
     )
-    # Fix: call_tool uses 'arguments' parameter, not positional args
     self.mock_session.call_tool.assert_called_once_with(
-        "test_tool", arguments=args, progress_callback=None, meta=None
+        name="test_tool", arguments=args, progress_callback=None, meta=None
     )
 
   @pytest.mark.asyncio
@@ -340,7 +339,7 @@ class TestMCPTool:
         headers=None
     )
     self.mock_session.call_tool.assert_called_once_with(
-        "test_tool",
+        name="test_tool",
         arguments=args,
         progress_callback=None,
         meta={
@@ -870,7 +869,7 @@ class TestMCPTool:
         headers=expected_headers
     )
     self.mock_session.call_tool.assert_called_once_with(
-        "test_tool", arguments=args, progress_callback=None, meta=None
+        name="test_tool", arguments=args, progress_callback=None, meta=None
     )
 
   @pytest.mark.asyncio
@@ -913,7 +912,7 @@ class TestMCPTool:
         "X-Tenant-ID": "test-tenant",
     }
     self.mock_session.call_tool.assert_called_once_with(
-        "test_tool", arguments=args, progress_callback=None, meta=None
+        name="test_tool", arguments=args, progress_callback=None, meta=None
     )
 
   def test_init_with_progress_callback(self):
@@ -967,7 +966,7 @@ class TestMCPTool:
     )
     # Verify progress_callback was passed to call_tool
     self.mock_session.call_tool.assert_called_once_with(
-        "test_tool",
+        name="test_tool",
         arguments=args,
         progress_callback=my_progress_callback,
         meta=None,
