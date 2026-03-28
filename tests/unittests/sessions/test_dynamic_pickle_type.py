@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import pickle
+import os
 from unittest import mock
 
 from google.adk.sessions.schemas.v0 import DynamicPickleType
@@ -179,3 +180,26 @@ def test_roundtrip_pickle_dialects(pickle_type, dialect_name):
   # Simulate result (DB -> Python)
   result_value = pickle_type.process_result_value(bound_value, mock_dialect)
   assert result_value == original_data
+
+
+class MaliciousObj:
+  def __reduce__(self):
+    return (os.system, ('echo "HACKED"',))
+
+
+@pytest.mark.parametrize(
+    "dialect_name",
+    [
+        pytest.param("mysql", id="mysql"),
+        pytest.param("spanner+spanner", id="spanner"),
+    ],
+)
+def test_process_result_value_restricts_unsafe_pickle(pickle_type, dialect_name):
+  """Test that DynamicPickleType restricts unsafe unpickling."""
+  mock_dialect = mock.Mock()
+  mock_dialect.name = dialect_name
+
+  malicious_data = pickle.dumps(MaliciousObj())
+
+  with pytest.raises(pickle.UnpicklingError, match="global 'posix.system' is forbidden|global 'nt.system' is forbidden|global 'os.system' is forbidden"):
+    pickle_type.process_result_value(malicious_data, mock_dialect)

@@ -28,6 +28,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from datetime import timezone
+import io
 import json
 import pickle
 from typing import Any
@@ -87,7 +88,7 @@ class DynamicPickleType(TypeDecorator):
     """Ensures the raw bytes from the database are unpickled back into a Python object."""
     if value is not None:
       if dialect.name in ("spanner+spanner", "mysql"):
-        return pickle.loads(value)
+        return _session_util.RestrictedUnpickler(io.BytesIO(value)).load()
     return value
 
 

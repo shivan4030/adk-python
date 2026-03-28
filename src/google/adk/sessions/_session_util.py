@@ -15,12 +15,70 @@
 
 from __future__ import annotations
 
+import builtins
+import pickle
 from typing import Any
 from typing import Optional
 from typing import Type
 from typing import TypeVar
 
 from .state import State
+
+
+class RestrictedUnpickler(pickle.Unpickler):
+  """A restricted unpickler that only allows specific safe classes."""
+
+  SAFE_BUILTINS = {
+      "int",
+      "float",
+      "complex",
+      "bool",
+      "str",
+      "bytes",
+      "bytearray",
+      "list",
+      "tuple",
+      "set",
+      "frozenset",
+      "dict",
+      "NoneType",
+  }
+
+  def find_class(self, module, name):
+    # Only allow safe builtins
+    if module == "builtins" and name in self.SAFE_BUILTINS:
+      return getattr(builtins, name)
+
+    # Allow datetime classes
+    if module == "datetime":
+      import datetime
+
+      return getattr(datetime, name)
+
+    # Allow uuid classes
+    if module == "_uuid" or module == "uuid":
+      import uuid
+
+      return getattr(uuid, name)
+
+    # Allow google.adk classes
+    if module.startswith("google.adk."):
+      return super().find_class(module, name)
+
+    # Allow google.genai classes
+    if module.startswith("google.genai."):
+      return super().find_class(module, name)
+
+    # Allow pydantic classes (needed for EventActions which is a BaseModel)
+    if module.startswith("pydantic") or module.startswith("pydantic_core"):
+      return super().find_class(module, name)
+
+    # Allow collections
+    if module == "collections":
+      return super().find_class(module, name)
+
+    # Forbid everything else
+    raise pickle.UnpicklingError(f"global '{module}.{name}' is forbidden")
 
 M = TypeVar("M")
 
