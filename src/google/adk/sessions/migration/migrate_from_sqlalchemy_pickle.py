@@ -19,6 +19,7 @@ import argparse
 from datetime import datetime
 from datetime import timezone
 import json
+import io
 import logging
 import pickle
 import sys
@@ -36,6 +37,42 @@ from sqlalchemy import text
 from sqlalchemy.orm import sessionmaker
 
 logger = logging.getLogger("google_adk." + __name__)
+
+
+class RestrictedUnpickler(pickle.Unpickler):
+  """A restricted unpickler that only allows safe classes for events."""
+
+  def find_class(self, module: str, name: str) -> Any:
+    # Allow explicit ADK modules needed for unpickling events
+    safe_modules = {
+        "google.adk.events.event_actions",
+        "google.adk.events.ui_widget",
+        "google.adk.auth.auth_tool",
+        "google.adk.tools.tool_confirmation",
+        "google.genai.types",
+    }
+    if module in safe_modules:
+      return super().find_class(module, name)
+    # Allow safe builtins
+    if module == "builtins":
+      safe_builtins = {
+          "set",
+          "frozenset",
+          "dict",
+          "list",
+          "tuple",
+          "bool",
+          "int",
+          "float",
+          "str",
+          "bytes",
+          "bytearray",
+      }
+      if name in safe_builtins:
+        import builtins
+
+        return getattr(builtins, name)
+    raise pickle.UnpicklingError(f"Global '{module}.{name}' is forbidden")
 
 
 def _to_datetime_obj(val: Any) -> datetime | Any:
@@ -59,7 +96,7 @@ def _row_to_event(row: dict) -> Event:
   if actions_val is not None:
     try:
       if isinstance(actions_val, bytes):
-        actions = pickle.loads(actions_val)
+        actions = RestrictedUnpickler(io.BytesIO(actions_val)).load()
       else:  # for spanner - it might return object directly
         actions = actions_val
     except Exception as e:
