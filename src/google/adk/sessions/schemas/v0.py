@@ -28,6 +28,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from datetime import timezone
+import io
 import json
 import pickle
 from typing import Any
@@ -62,6 +63,42 @@ from .shared import DynamicJSON
 from .shared import PreciseTimestamp
 
 
+class RestrictedUnpickler(pickle.Unpickler):
+  """A restricted unpickler that only allows safe classes for events."""
+
+  def find_class(self, module: str, name: str) -> Any:
+    # Allow explicit ADK modules needed for unpickling events
+    safe_modules = {
+        "google.adk.events.event_actions",
+        "google.adk.events.ui_widget",
+        "google.adk.auth.auth_tool",
+        "google.adk.tools.tool_confirmation",
+        "google.genai.types",
+    }
+    if module in safe_modules:
+      return super().find_class(module, name)
+    # Allow safe builtins
+    if module == "builtins":
+      safe_builtins = {
+          "set",
+          "frozenset",
+          "dict",
+          "list",
+          "tuple",
+          "bool",
+          "int",
+          "float",
+          "str",
+          "bytes",
+          "bytearray",
+      }
+      if name in safe_builtins:
+        import builtins
+
+        return getattr(builtins, name)
+    raise pickle.UnpicklingError(f"Global '{module}.{name}' is forbidden")
+
+
 class DynamicPickleType(TypeDecorator):
   """Represents a type that can be pickled."""
 
@@ -87,7 +124,7 @@ class DynamicPickleType(TypeDecorator):
     """Ensures the raw bytes from the database are unpickled back into a Python object."""
     if value is not None:
       if dialect.name in ("spanner+spanner", "mysql"):
-        return pickle.loads(value)
+        return RestrictedUnpickler(io.BytesIO(value)).load()
     return value
 
 
