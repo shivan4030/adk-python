@@ -56,11 +56,11 @@ class OpenIdConfig(BaseModel):
 
   Example:
       config = OpenIdConfig(
-          client_id="your_client_id",
+          client_id="YOUR_CLIENT_ID",
           auth_uri="https://accounts.google.com/o/oauth2/auth",
           token_uri="https://oauth2.googleapis.com/token",
-          client_secret="your_client_secret",
-          redirect
+          client_secret="YOUR_CLIENT_SECRET",
+          redirect_uri="https://example.com/callback"
       )
   """
 
@@ -83,15 +83,15 @@ def token_to_scheme_credential(
   ```
   # API Key in header
   auth_scheme, auth_credential = token_to_scheme_credential("apikey", "header",
-  "X-API-Key", "your_api_key_value")
+  "X-API-Key", "YOUR_API_KEY")
 
   # API Key in query parameter
   auth_scheme, auth_credential = token_to_scheme_credential("apikey", "query",
-  "api_key", "your_api_key_value")
+  "api_key", "YOUR_API_KEY")
 
   # OAuth2 Bearer Token in Authorization header
   auth_scheme, auth_credential = token_to_scheme_credential("oauth2Token",
-  "header", "Authorization", "your_bearer_token_value")
+  "header", "Authorization", "YOUR_TOKEN")
   ```
 
   Args:
